@@ -1,10 +1,41 @@
 name: Node.js CI
 
 on:
-    push:
-      branches: [ main ]
-    pull_request:
-      branches: [ main ]
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      transform_name:
+        description: "Transform name (optional, skips backend lookup)"
+        required: false
+        type: string
+      build_command:
+        description: "Build command override"
+        required: false
+        type: string
+        default: "npm run build && npm test"
+      aws_access_key_id:
+        description: "AWS access key ID (set as repo secret)"
+        required: false
+        type: string
+      aws_secret_access_key:
+        description: "AWS secret access key (set as repo secret)"
+        required: false
+        type: string
+      aws_session_token:
+        description: "AWS session token (set as repo secret)"
+        required: false
+        type: string
+      config_yaml:
+        description: "Additional ATX config (e.g. additionalPlanContext=...)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
 
 jobs:
   test:
@@ -26,3 +57,121 @@ jobs:
       uses: codecov/codecov-action@v4
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
+
+  atx-transform:
+    runs-on: ubuntu-latest
+    env:
+      ATXCI_API_URL: ${{ secrets.ATXCI_API_URL }}
+      ATXCI_API_KEY: ${{ secrets.ATXCI_API_KEY }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm i
+
+      - name: Configure AWS credentials
+        run: |
+          echo "AWS_ACCESS_KEY_ID=${{ secrets.AWS_ACCESS_KEY_ID }}" >> "$GITHUB_ENV"
+          echo "AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }}" >> "$GITHUB_ENV"
+          echo "AWS_SESSION_TOKEN=${{ secrets.AWS_SESSION_TOKEN }}" >> "$GITHUB_ENV"
+          echo "AWS_DEFAULT_REGION=us-east-1" >> "$GITHUB_ENV"
+
+      - name: Set up Node.js for ATX CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install ATX CLI
+        run: |
+          curl -fsSL https://transform-cli.awsstatic.com/install.sh | bash
+          atx --version
+
+      - name: Determine transform assignment
+        id: assignment
+        run: |
+          REPO="${{ github.repository }}"
+          if [ -n "${{ inputs.transform_name }}" ]; then
+            echo "transform_name=${{ inputs.transform_name }}" >> "$GITHUB_OUTPUT"
+            echo "build_command=${{ inputs.build_command }}" >> "$GITHUB_OUTPUT"
+            echo "transform_id=manual" >> "$GITHUB_OUTPUT"
+            echo "mode=direct" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          RESPONSE=$(curl -sf \
+            -H "x-api-key: ${ATXCI_API_KEY}" \
+            "${ATXCI_API_URL}/transform?repo=${REPO}" \
+          ) || { echo "::error::Failed to reach backend API"; exit 1; }
+          STATUS=$(echo "$RESPONSE" | jq -r '.status // empty')
+          if [ "$STATUS" = "no-transform-to-run" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "transform_name=$(echo "$RESPONSE" | jq -r '.transform_name')" >> "$GITHUB_OUTPUT"
+          echo "build_command=$(echo "$RESPONSE" | jq -r '.build_command // "npm run build && npm test"')" >> "$GITHUB_OUTPUT"
+          echo "transform_id=$(echo "$RESPONSE" | jq -r '.transform_id')" >> "$GITHUB_OUTPUT"
+          echo "mode=backend" >> "$GITHUB_OUTPUT"
+
+      - name: Run ATX transform
+        id: transform
+        if: steps.assignment.outputs.skip != 'true'
+        run: |
+          TRANSFORM_NAME="${{ steps.assignment.outputs.transform_name }}"
+          BUILD_CMD="${{ steps.assignment.outputs.build_command }}"
+          CONFIG_YAML="${{ inputs.config_yaml }}"
+          BEFORE_SHA=$(git rev-parse HEAD)
+          set +e
+          ATX_CMD="atx custom def exec -n \"${TRANSFORM_NAME}\" -p . -c \"${BUILD_CMD}\" -x -t -d"
+          if [ -n "${CONFIG_YAML}" ]; then
+            ATX_CMD="${ATX_CMD} -g \"${CONFIG_YAML}\""
+          fi
+          eval ${ATX_CMD}
+          EXIT_CODE=$?
+          set -e
+          echo "exit_code=${EXIT_CODE}" >> "$GITHUB_OUTPUT"
+          AFTER_SHA=$(git rev-parse HEAD)
+          HAS_UNCOMMITTED=$(git status --porcelain)
+          if [ "$BEFORE_SHA" != "$AFTER_SHA" ] || [ -n "$HAS_UNCOMMITTED" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create Pull Request
+        if: steps.assignment.outputs.skip != 'true' && steps.transform.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.ATXCI_GH_TOKEN }}
+        run: |
+          BRANCH_NAME="atx-transform/${{ steps.assignment.outputs.transform_name }}"
+          DEFAULT_BRANCH="${{ github.ref_name }}"
+          git push origin "HEAD:refs/heads/${BRANCH_NAME}" --force
+          gh pr create \
+            --base "${DEFAULT_BRANCH}" \
+            --head "${BRANCH_NAME}" \
+            --title "ATX Transform: ${{ steps.assignment.outputs.transform_name }}" \
+            --body "## ATX Transform Applied
+
+          **Transform**: \`${{ steps.assignment.outputs.transform_name }}\`
+          **Build command**: \`${{ steps.assignment.outputs.build_command }}\`
+
+          _This PR was automatically created by atxci._"
+
+      - name: Report status to backend
+        if: always() && steps.assignment.outputs.skip != 'true' && steps.assignment.outputs.mode == 'backend'
+        run: |
+          TRANSFORM_ID="${{ steps.assignment.outputs.transform_id }}"
+          EXIT_CODE="${{ steps.transform.outputs.exit_code || '1' }}"
+          HAS_CHANGES="${{ steps.transform.outputs.has_changes || 'false' }}"
+          if [ "$EXIT_CODE" = "0" ]; then FINAL_STATUS="completed"; else FINAL_STATUS="failed"; fi
+          curl -sf -X PUT \
+            -H "x-api-key: ${ATXCI_API_KEY}" \
+            -H "Content-Type: application/json" \
+            -d "{\"status\": \"${FINAL_STATUS}\", \"exit_code\": ${EXIT_CODE}, \"has_changes\": ${HAS_CHANGES}}" \
+            "${ATXCI_API_URL}/transform/${TRANSFORM_ID}/status" \
+          || echo "::warning::Failed to report final status"
