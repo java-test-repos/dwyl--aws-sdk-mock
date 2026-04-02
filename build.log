@@ -1,0 +1,40 @@
+
+> aws-sdk-mock@6.2.2 build
+> tsup
+
+[34mCLI[39m Building entry: src/index.ts
+[34mCLI[39m Using tsconfig: tsconfig.json
+[34mCLI[39m tsup v8.5.1
+[34mCLI[39m Using tsup config: /home/runner/work/dwyl--aws-sdk-mock/dwyl--aws-sdk-mock/tsup.config.ts
+[34mCLI[39m Target: es2022
+[34mCLI[39m Cleaning output folder
+[34mCJS[39m Build start
+[34mESM[39m Build start
+[32mCJS[39m [1mdist/index.js [22m[32m9.87 KB[39m
+[32mCJS[39m ⚡️ Build success in 23ms
+[32mESM[39m [1mdist/index.mjs [22m[32m10.67 KB[39m
+[32mESM[39m ⚡️ Build success in 27ms
+[34mDTS[39m Build start
+src/index.ts(16,21): error TS2307: Cannot find module 'aws-sdk' or its corresponding type declarations.
+src/index.ts(60,34): error TS2344: Type 'string | number | symbol' does not satisfy the constraint 'string'.
+  Type 'number' is not assignable to type 'string'.
+src/index.ts(100,47): error TS2339: Property 'split' does not exist on type 'string | number | symbol'.
+  Property 'split' does not exist on type 'number'.
+src/index.ts(113,31): error TS2538: Type 'symbol' cannot be used as an index type.
+src/index.ts(115,58): error TS2538: Type 'symbol' cannot be used as an index type.
+src/index.ts(126,48): error TS2538: Type 'symbol' cannot be used as an index type.
+src/index.ts(175,44): error TS2339: Property 'split' does not exist on type 'string | number | symbol'.
+  Property 'split' does not exist on type 'number'.
+src/index.ts(297,53): error TS2538: Type 'symbol' cannot be used as an index type.
+src/index.ts(393,11): error TS2578: Unused '@ts-expect-error' directive.
+src/index.ts(478,30): error TS2469: The '+' operator cannot be applied to type 'symbol'.
+src/index.ts(506,29): error TS2469: The '+' operator cannot be applied to type 'symbol'.
+src/index.ts(529,51): error TS7006: Parameter 'p' implicitly has an 'any' type.
+
+[31mError: error occurred in dts build
+    at Worker.<anonymous> (/home/runner/work/dwyl--aws-sdk-mock/dwyl--aws-sdk-mock/node_modules/tsup/dist/index.js:1545:26)
+    at Worker.emit (node:events:524:28)
+    at MessagePort.<anonymous> (node:internal/worker:268:53)
+    at [nodejs.internal.kHybridDispatch] (node:internal/event_target:831:20)
+    at MessagePort.<anonymous> (node:internal/per_context/messageport:23:28)[39m
+[31mDTS[39m [31mBuild error[39m
