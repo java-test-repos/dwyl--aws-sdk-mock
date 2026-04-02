@@ -10,57 +10,11 @@
 [34mCLI[39m Cleaning output folder
 [34mCJS[39m Build start
 [34mESM[39m Build start
-[32mCJS[39m [1mdist/index.js [22m[32m9.87 KB[39m
-[32mCJS[39m ⚡️ Build success in 36ms
-[32mESM[39m [1mdist/index.mjs [22m[32m10.67 KB[39m
-[32mESM[39m ⚡️ Build success in 37ms
+[32mESM[39m [1mdist/index.mjs [22m[32m12.47 KB[39m
+[32mESM[39m ⚡️ Build success in 44ms
+[32mCJS[39m [1mdist/index.js [22m[32m11.76 KB[39m
+[32mCJS[39m ⚡️ Build success in 46ms
 [34mDTS[39m Build start
-src/index.ts(16,21): error TS2307: Cannot find module 'aws-sdk' or its corresponding type declarations.
-src/index.ts(60,25): error TS2315: Type 'SERVICES' is not generic.
-src/index.ts(88,12): error TS2315: Type 'ReplaceFn' is not generic.
-src/index.ts(88,25): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(89,4): error TS2315: Type 'Replace' is not generic.
-src/index.ts(89,24): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(90,47): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(93,12): error TS2315: Type 'ReplaceFn' is not generic.
-src/index.ts(93,25): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(94,4): error TS2315: Type 'Replace' is not generic.
-src/index.ts(94,24): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(110,32): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(119,44): error TS2315: Type 'Client' is not generic.
-src/index.ts(138,101): error TS2315: Type 'ReplaceFn' is not generic.
-src/index.ts(138,114): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(139,49): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(142,12): error TS2315: Type 'ReplaceFn' is not generic.
-src/index.ts(142,34): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(156,32): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(159,50): error TS2315: Type 'Client' is not generic.
-src/index.ts(201,34): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(226,41): error TS2315: Type 'ReplaceFn' is not generic.
-src/index.ts(226,63): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(231,19): error TS2315: Type 'AWSRequest' is not generic.
-src/index.ts(231,42): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(231,77): error TS2315: Type 'AWSCallback' is not generic.
-src/index.ts(231,101): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(233,29): error TS2315: Type 'AWSCallback' is not generic.
-src/index.ts(233,53): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(285,11): error TS2315: Type 'Client' is not generic.
-src/index.ts(286,11): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(287,12): error TS2315: Type 'ReplaceFn' is not generic.
-src/index.ts(287,34): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(297,64): error TS2315: Type 'Replace' is not generic.
-src/index.ts(297,84): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(393,11): error TS2578: Unused '@ts-expect-error' directive.
-src/index.ts(438,62): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(488,34): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(499,56): error TS2315: Type 'MethodName' is not generic.
-src/index.ts(514,37): error TS2315: Type 'Client' is not generic.
-src/index.ts(529,51): error TS7006: Parameter 'p' implicitly has an 'any' type.
-
-[31mError: error occurred in dts build
-    at Worker.<anonymous> (/home/runner/work/dwyl--aws-sdk-mock/dwyl--aws-sdk-mock/node_modules/tsup/dist/index.js:1545:26)
-    at Worker.emit (node:events:524:28)
-    at MessagePort.<anonymous> (node:internal/worker:268:53)
-    at [nodejs.internal.kHybridDispatch] (node:internal/event_target:831:20)
-    at MessagePort.<anonymous> (node:internal/per_context/messageport:23:28)[39m
-[31mDTS[39m [31mBuild error[39m
+[32mDTS[39m ⚡️ Build success in 3076ms
+[32mDTS[39m [1mdist/index.d.ts  [22m[32m4.01 KB[39m
+[32mDTS[39m [1mdist/index.d.mts [22m[32m4.01 KB[39m
