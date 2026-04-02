@@ -1,5 +1,3 @@
-import { type Request, type AWSError } from 'aws-sdk/lib/core.js';
-import AWS from 'aws-sdk/clients/all';
 import {type SinonStub } from 'sinon';
 
 /*
@@ -10,40 +8,51 @@ import {type SinonStub } from 'sinon';
 // Utility types
 export type ValueType<T, K extends keyof T> = T[K];
 
+/**
+ * In AWS SDK v3, there is no monolithic export of all clients.
+ * Each client is a separate package (e.g., @aws-sdk/client-s3, @aws-sdk/client-sns).
+ * Therefore, ClientName is now a string type representing the service name
+ * as used in the client registry (e.g., 'S3', 'SNS', 'DynamoDB').
+ */
+
+// AWS error type - v3 uses standard Error with additional fields
+export interface AWSError extends Error {
+  code?: string;
+  $metadata?: {
+    httpStatusCode?: number;
+    requestId?: string;
+    extendedRequestId?: string;
+    cfId?: string;
+  };
+}
+
 // AWS clients
-export type ClientName = keyof typeof AWS;
-export type Client<C extends ClientName> = InstanceType<(typeof AWS)[C]>;
+export type ClientName = string;
+export type Client = Record<string, any>;
 
 // Extract method utility type to get method from client
 export type ExtractMethod<T extends {}> = { [K in keyof T]: T[K] extends (...args: any[]) => any ? T[K] : never };
 
 // AWS Method types
-export type MethodName<C extends ClientName> = keyof ExtractMethod<Client<C>>;
-export type Method<C extends ClientName, M extends MethodName<C>> = ExtractMethod<Client<C>>[M];
+export type MethodName = string;
 
 // AWS request type
-export type AWSRequest<C extends ClientName, M extends MethodName<C>> = Method<C, M> extends AWSMethod<infer P, any> ? P : never;
+export type AWSRequest = Record<string, any>;
 
 // AWS callback type
-export type AWSCallback<C extends ClientName, M extends MethodName<C>> = Method<C, M> extends AWSMethod<any, infer D>
-  ? {
-      (err: undefined, data: D): void;
-      (err: AWSError, data?: undefined): void;
-    }
-  : any;
+export type AWSCallback = {
+  (err: undefined, data: any): void;
+  (err: AWSError, data?: undefined): void;
+};
 
 // Replace function in mock/remock/restore functions. Can be a function, string or object
-export type ReplaceFn<C extends ClientName, M extends MethodName<C>> =
-  | ((params: AWSRequest<C, M>, options: any, callback: AWSCallback<C, M>) => any)
+export type ReplaceFn =
+  | ((params: AWSRequest, options: any, callback: AWSCallback) => any)
   | string
   | object;
 
 // Interface from AWS method type
 export type Callback<D> = (err: AWSError | undefined, data: D) => void;
-export interface AWSMethod<P, D> {
-  (params: P, callback?: Callback<D>): Request<D, AWSError>;
-  (callback?: Callback<D>): Request<D, AWSError>;
-}
 
 // Stub type that can possibly be used while stubbing the given replace function
 export type MaybeSoninProxy = {
@@ -52,11 +61,11 @@ export type MaybeSoninProxy = {
 };
 
 export type MethodMock = {
-  [key: string]: Replace<ClientName, MethodName<ClientName>>;
+  [key: string]: Replace;
 };
 
-export type Replace<C extends ClientName, M extends MethodName<C>> = {
-  replace: ReplaceFn<C, M>;
+export type Replace = {
+  replace: ReplaceFn;
   stub?: SinonStub<any, any> & Partial<MaybeSoninProxy>;
 };
 
@@ -65,12 +74,12 @@ export interface Service {
   Constructor: new (...args: any[]) => any;
   methodMocks: MethodMock;
   invoked: boolean;
-  clients?: Client<ClientName>[];
+  clients?: Client[];
   stub?: SinonStub<any, any>;
 }
 
 // AWS client type with extended options (to cover edge cases)
-export type ExtendedClient = Client<ClientName> & {
+export type ExtendedClient = Client & {
   options: {
     attrValue: ClientName;
     paramValidation: boolean;
@@ -81,8 +90,8 @@ export type ExtendedClient = Client<ClientName> & {
 };
 
 // All possible services from `aws-sdk`
-export type SERVICES<T extends string> = {
-  [key in T]: Service;
+export type SERVICES = {
+  [key: string]: Service;
 };
 
 // Nested clients and nested methods types
@@ -102,9 +111,8 @@ export type SERVICES<T extends string> = {
  * For a simple explanation, check https://github.com/microsoft/TypeScript/issues/29729#issuecomment-567871939.
  */
 
-type OtherString = string & {};
-export type NestedClientName = ClientName | OtherString;
-export type NestedMethodName = OtherString;
+export type NestedClientName = string;
+export type NestedMethodName = string;
 
 /**
  * This is the first implementation attempt.
