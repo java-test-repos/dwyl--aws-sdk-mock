@@ -42,6 +42,11 @@ import {
 } from './types.js';
 
 // TYPES -----------------------------------
+// Client registry type - index returns always defined constructor (runtime guarantees this)
+type ClientRegistry = {
+  [key: string]: new (...args: any[]) => any;
+};
+
 // AWS type to be exported
 type AWS_MOCK = {
   mock: typeof mock;
@@ -49,6 +54,7 @@ type AWS_MOCK = {
   restore: typeof restore;
   setSDK: typeof setSDK;
   setSDKInstance: typeof setSDKInstance;
+  clients: ClientRegistry;
 };
 
 /**
@@ -57,11 +63,28 @@ type AWS_MOCK = {
  * This registry provides the mapping from the friendly service name used in mock()
  * to the actual v3 client constructor class.
  */
+/**
+ * Wrapper constructor for DynamoDBDocumentClient that accepts config options
+ * (like the v2 DynamoDB.DocumentClient) instead of requiring a DynamoDBClient instance.
+ * In v3, DynamoDBDocumentClient wraps an existing DynamoDBClient.
+ */
+function createDynamoDBDocumentClientWrapper(): new (...args: any[]) => any {
+  function DocumentClientWrapper(this: any, ...args: any[]) {
+    const ddbClient = new DynamoDBClient(args[0] || {});
+    const docClient = DynamoDBDocumentClient.from(ddbClient);
+    // Copy all properties and methods from docClient to this
+    Object.setPrototypeOf(this, Object.getPrototypeOf(docClient));
+    Object.assign(this, docClient);
+  }
+  DocumentClientWrapper.prototype = Object.create(DynamoDBDocumentClient.prototype);
+  return DocumentClientWrapper as any;
+}
+
 const defaultClientRegistry: Record<string, new (...args: any[]) => any> = {
   SNS: SNSClient,
   S3: S3Client,
   DynamoDB: DynamoDBClient,
-  'DynamoDB.DocumentClient': DynamoDBDocumentClient as unknown as new (...args: any[]) => any,
+  'DynamoDB.DocumentClient': createDynamoDBDocumentClientWrapper(),
   Lambda: LambdaClient,
   CloudFront: CloudFrontClient,
   CloudSearchDomain: CloudSearchDomainClient,
@@ -81,6 +104,9 @@ const AWS: AWS_MOCK = {
   restore: restore,
   setSDK: setSDK,
   setSDKInstance: setSDKInstance,
+  get clients() {
+    return _clientRegistry;
+  },
 };
 const services: SERVICES = {};
 
@@ -417,6 +443,9 @@ function mockServiceMethod(
   // In v3, methods don't exist on the client prototype directly.
   // We add a synthetic method with the method name to support the mock pattern.
   // This allows tests to call client.publish(params, callback) style.
+  if (typeof (client as any)[method] === 'undefined') {
+    (client as any)[method] = function() {};
+  }
   serviceMethodMock.stub = sinon.stub(client, method as string).callsFake(function(this: any, ...args: any[]) {
     let userArgs: string | Function[];
     let userCallback: Function;
