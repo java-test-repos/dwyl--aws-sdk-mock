@@ -1,0 +1,20 @@
+
+> aws-sdk-mock@6.2.2 build
+> tsup
+
+[34mCLI[39m Building entry: src/index.ts
+[34mCLI[39m Using tsconfig: tsconfig.json
+[34mCLI[39m tsup v8.5.1
+[34mCLI[39m Using tsup config: /home/runner/work/dwyl--aws-sdk-mock/dwyl--aws-sdk-mock/tsup.config.ts
+[34mCLI[39m Target: es2022
+[34mCLI[39m Cleaning output folder
+[34mCJS[39m Build start
+[34mESM[39m Build start
+[32mESM[39m [1mdist/index.mjs [22m[32m13.12 KB[39m
+[32mESM[39m ⚡️ Build success in 45ms
+[32mCJS[39m [1mdist/index.js [22m[32m12.38 KB[39m
+[32mCJS[39m ⚡️ Build success in 47ms
+[34mDTS[39m Build start
+[32mDTS[39m ⚡️ Build success in 3238ms
+[32mDTS[39m [1mdist/index.d.ts  [22m[32m4.11 KB[39m
+[32mDTS[39m [1mdist/index.d.mts [22m[32m4.11 KB[39m

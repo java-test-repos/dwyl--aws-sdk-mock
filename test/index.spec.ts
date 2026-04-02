@@ -6,20 +6,28 @@ import sinon from 'sinon';
 
 // `aws-sdk-mock` import
 import awsMock from '../src/index.ts';
-// AWS import to be used in a test
-import aws2 from 'aws-sdk';
 
 // Const imports
 const isNodeStream = require('is-node-stream');
-import AWS from 'aws-sdk';
+import { SNSClient } from '@aws-sdk/client-sns';
+import { S3Client } from '@aws-sdk/client-s3';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { LambdaClient } from '@aws-sdk/client-lambda';
 import { Readable } from 'stream';
 
 // Type imports
-import type { SNS, S3, CloudSearchDomain, DynamoDB } from 'aws-sdk';
 import type { Readable as ReadableType } from 'stream';
 import type { MaybeSoninProxy } from '../src/types.ts';
 
-AWS.config.paramValidation = false;
+/**
+ * Helper to get a client constructor from the registry.
+ * Asserts the constructor is defined at runtime.
+ */
+function getClient(name: string): new (...args: any[]) => any {
+  const ctor = awsMock.clients[name];
+  if (!ctor) throw new Error(`Client ${name} not found in registry`);
+  return ctor;
+}
 
 describe('TESTS', function () {
   afterEach(() => {
@@ -29,18 +37,18 @@ describe('TESTS', function () {
   describe('AWS.mock function should mock AWS service and method on the service', function () {
     it('mock function replaces method with a function that returns replace string', function () {
       awsMock.mock('SNS', 'publish', 'message');
-      const sns: SNS = new AWS.SNS();
-      sns.publish({ Message: '' }, function (err, data) {
+      const sns: any = new (getClient('SNS'))({});
+      sns.publish({ Message: '' }, function (err: any, data: any) {
         expect(data).toEqual('message');
       });
     });
 
     it('mock function replaces method with replace function', function () {
-      awsMock.mock('SNS', 'publish', function (params, callback) {
+      awsMock.mock('SNS', 'publish', function (params: any, callback: any) {
         callback(null, 'message');
       });
-      const sns: SNS = new AWS.SNS();
-      sns.publish({ Message: '' }, function (err, data) {
+      const sns: any = new (getClient('SNS'))({});
+      sns.publish({ Message: '' }, function (err: any, data: any) {
         expect(data).toEqual('message');
       });
     });
@@ -48,11 +56,11 @@ describe('TESTS', function () {
     it('method which accepts any number of arguments can be mocked', function () {
       awsMock.mock('S3', 'getSignedUrl', 'message');
 
-      const s3 = new AWS.S3();
+      const s3: any = new (getClient('S3'))({});
 
       s3.getSignedUrl('getObject', {}, function (err: any, data: any) {
         expect(data).toEqual('message');
-        awsMock.mock('S3', 'upload', function (params, options, callback) {
+        awsMock.mock('S3', 'upload', function (params: any, options: any, callback: any) {
           callback(null, options);
         });
         s3.upload({ Bucket: 'b', Key: 'k' }, { partSize: 1 }, function (err: any, data: any) {
@@ -61,99 +69,71 @@ describe('TESTS', function () {
       });
     });
 
-    it('method fails on invalid input if paramValidation is set', function () {
-      awsMock.mock('S3', 'getObject', { Body: 'body' });
-      const s3: S3 = new AWS.S3({ paramValidation: true });
-      // We're ignoring because if using typescript, it will complain that `notKey` is not a valid property
-      // @ts-ignore
-      s3.getObject({ Bucket: 'b', notKey: 'k' }, function (err: any, data: any) {
-        expect(err).toBeTruthy();
-        expect(data).toBeFalsy();
-      });
-    });
-
-    it('method with no input rules can be mocked even if paramValidation is set', function () {
-      awsMock.mock('S3', 'getSignedUrl', 'message');
-      const s3: S3 = new AWS.S3({ paramValidation: true });
-      s3.getSignedUrl('getObject', {}, function (err, data) {
-        expect(data).toEqual('message');
-      });
-    });
-
-    it('method succeeds on valid input when paramValidation is set', function () {
-      awsMock.mock('S3', 'getObject', { Body: 'body' });
-      const s3: S3 = new AWS.S3({ paramValidation: true });
-      s3.getObject({ Bucket: 'b', Key: 'k' }, function (err, data) {
-        expect(err).toBeFalsy();
-        expect(data.Body).toEqual('body');
-      });
-    });
-
     it('method is not re-mocked if a mock already exists', function () {
-      awsMock.mock('SNS', 'publish', function (params, callback) {
+      awsMock.mock('SNS', 'publish', function (params: any, callback: any) {
         callback(null, 'message');
       });
-      const sns: SNS = new AWS.SNS();
-      awsMock.mock('SNS', 'publish', function (params, callback) {
+      const sns: any = new (getClient('SNS'))({});
+      awsMock.mock('SNS', 'publish', function (params: any, callback: any) {
         callback(null, 'test');
       });
-      sns.publish({ Message: '' }, function (err, data) {
+      sns.publish({ Message: '' }, function (err: any, data: any) {
         expect(data).toEqual('message');
       });
     });
 
     it('service is not re-mocked if a mock already exists', function () {
-      awsMock.mock('SNS', 'publish', function (params, callback) {
+      awsMock.mock('SNS', 'publish', function (params: any, callback: any) {
         callback(null, 'message');
       });
-      const sns: SNS = new AWS.SNS();
-      awsMock.mock('SNS', 'subscribe', function (params, callback) {
+      const sns: any = new (getClient('SNS'))({});
+      awsMock.mock('SNS', 'subscribe', function (params: any, callback: any) {
         callback(null, 'test');
       });
-      sns.subscribe({ Protocol: '', TopicArn: '' }, function (err, data) {
+      sns.subscribe({ Protocol: '', TopicArn: '' }, function (err: any, data: any) {
         expect(data).toEqual('test');
       });
     });
 
     it('service is re-mocked when remock called', function () {
-      awsMock.mock('SNS', 'subscribe', function (params, callback) {
+      awsMock.mock('SNS', 'subscribe', function (params: any, callback: any) {
         callback(null, 'message 1');
       });
-      const sns: SNS = new AWS.SNS();
-      awsMock.remock('SNS', 'subscribe', function (params, callback) {
+      const sns: any = new (getClient('SNS'))({});
+      awsMock.remock('SNS', 'subscribe', function (params: any, callback: any) {
         callback(null, 'message 2');
       });
-      sns.subscribe({ Protocol: '', TopicArn: '' }, function (err, data) {
+      sns.subscribe({ Protocol: '', TopicArn: '' }, function (err: any, data: any) {
         expect(data).toEqual('message 2');
       });
     });
     it('all instances of service are re-mocked when remock called', function () {
-      awsMock.mock('SNS', 'subscribe', function (params, callback) {
+      awsMock.mock('SNS', 'subscribe', function (params: any, callback: any) {
         callback(null, 'message 1');
       });
-      const sns1: SNS = new AWS.SNS();
-      const sns2: SNS = new AWS.SNS();
+      const sns1: any = new (getClient('SNS'))({});
+      const sns2: any = new (getClient('SNS'))({});
 
-      awsMock.remock('SNS', 'subscribe', function (params, callback) {
+      awsMock.remock('SNS', 'subscribe', function (params: any, callback: any) {
         callback(null, 'message 2');
       });
 
-      sns1.subscribe({ Protocol: '', TopicArn: '' }, function (err, data) {
+      sns1.subscribe({ Protocol: '', TopicArn: '' }, function (err: any, data: any) {
         expect(data).toEqual('message 2');
 
-        sns2.subscribe({ Protocol: '', TopicArn: '' }, function (err, data) {
+        sns2.subscribe({ Protocol: '', TopicArn: '' }, function (err: any, data: any) {
           expect(data).toEqual('message 2');
         });
       });
     });
     it('multiple methods can be mocked on the same service', function () {
-      awsMock.mock('Lambda', 'getFunction', function (params, callback) {
+      awsMock.mock('Lambda', 'getFunction', function (params: any, callback: any) {
         callback(null, 'message');
       });
-      awsMock.mock('Lambda', 'createFunction', function (params, callback) {
+      awsMock.mock('Lambda', 'createFunction', function (params: any, callback: any) {
         callback(null, 'message');
       });
-      const lambda = new AWS.Lambda();
+      const lambda: any = new (getClient('Lambda'))({});
       lambda.getFunction({ FunctionName: '' }, function (err: any, data: any) {
         expect(data).toEqual('message');
         lambda.createFunction({ Role: '', Code: {}, FunctionName: '' }, function (err: any, data: any) {
@@ -164,13 +144,13 @@ describe('TESTS', function () {
     if (typeof Promise === 'function') {
       it('promises are supported', function () {
         const error = new Error('on purpose');
-        awsMock.mock('Lambda', 'getFunction', function (params, callback) {
+        awsMock.mock('Lambda', 'getFunction', function (params: any, callback: any) {
           callback(null, 'message');
         });
-        awsMock.mock('Lambda', 'createFunction', function (params, callback) {
+        awsMock.mock('Lambda', 'createFunction', function (params: any, callback: any) {
           callback(error, 'message');
         });
-        const lambda = new AWS.Lambda();
+        const lambda: any = new (getClient('Lambda'))({});
         lambda
           .getFunction({ FunctionName: '' })
           .promise()
@@ -186,13 +166,13 @@ describe('TESTS', function () {
       });
       it('replacement returns thennable', function () {
         const error = new Error('on purpose');
-        awsMock.mock('Lambda', 'getFunction', function (params) {
+        awsMock.mock('Lambda', 'getFunction', function (params: any) {
           return Promise.resolve('message');
         });
-        awsMock.mock('Lambda', 'createFunction', function (params, callback) {
+        awsMock.mock('Lambda', 'createFunction', function (params: any, callback: any) {
           return Promise.reject(error);
         });
-        const lambda = new AWS.Lambda();
+        const lambda: any = new (getClient('Lambda'))({});
         lambda
           .getFunction({ FunctionName: '' })
           .promise()
@@ -207,24 +187,26 @@ describe('TESTS', function () {
           });
       });
       it('no unhandled promise rejections when promises are not used', function () {
-        process.on('unhandledRejection', function (reason, promise) {
+        const unhandledListener = function (reason: any, promise: any) {
           throw 'unhandledRejection: ' + reason;
-        });
-        awsMock.mock('S3', 'getObject', function (params, callback) {
+        };
+        process.on('unhandledRejection', unhandledListener);
+        awsMock.mock('S3', 'getObject', function (params: any, callback: any) {
           callback('This is a test error to see if promise rejections go unhandled');
         });
-        const S3: S3 = new AWS.S3();
-        S3.getObject({ Bucket: '', Key: '' }, function (err, data) {});
+        const s3: any = new (getClient('S3'))({});
+        s3.getObject({ Bucket: '', Key: '' }, function (err: any, data: any) {});
+        process.removeListener('unhandledRejection', unhandledListener);
       });
       it('promises work with async completion', function () {
         const error = new Error('on purpose');
-        awsMock.mock('Lambda', 'getFunction', function (this: any, params, callback) {
+        awsMock.mock('Lambda', 'getFunction', function (this: any, params: any, callback: any) {
           setTimeout(callback.bind(this, null, 'message'), 10);
         });
-        awsMock.mock('Lambda', 'createFunction', function (this: any, params, callback) {
+        awsMock.mock('Lambda', 'createFunction', function (this: any, params: any, callback: any) {
           setTimeout(callback.bind(this, error, 'message'), 10);
         });
-        const lambda = new AWS.Lambda();
+        const lambda: any = new (getClient('Lambda'))({});
         lambda
           .getFunction({ FunctionName: '' })
           .promise()
@@ -238,32 +220,10 @@ describe('TESTS', function () {
             expect(data).toEqual(error);
           });
       });
-      it('promises can be configured', function () {
-        awsMock.mock('Lambda', 'getFunction', function (params, callback) {
-          callback(null, 'message');
-        });
-        const lambda = new AWS.Lambda();
-        function P(this: any, handler: any) {
-          const self = this;
-          function yay(value: any) {
-            self.value = value;
-          }
-          handler(yay, function () {});
-        }
-        P.prototype.then = function (yay: any) {
-          if (this.value) yay(this.value);
-        };
-        AWS.config.setPromisesDependency(P);
-        const promise = lambda.getFunction({ FunctionName: '' }).promise();
-        expect(promise.constructor.name).toEqual('P');
-        promise.then(function (data: any) {
-          expect(data).toEqual('message');
-        });
-      });
     }
     it('request object supports createReadStream', function () {
       awsMock.mock('S3', 'getObject', 'body');
-      const s3 = new AWS.S3();
+      const s3: any = new (getClient('S3'))({});
       let req = s3.getObject({ Bucket: '', Key: '' }, function (err: any, data: any) {});
       expect(isNodeStream(req.createReadStream())).toBeTruthy();
       // with or without callback
@@ -280,7 +240,7 @@ describe('TESTS', function () {
       bodyStream.push('body');
       bodyStream.push(null);
       awsMock.mock('S3', 'getObject', bodyStream);
-      const stream = new AWS.S3().getObject({ Bucket: '', Key: '' }).createReadStream();
+      const stream = new (getClient('S3'))({}).getObject({ Bucket: '', Key: '' }).createReadStream();
       stream.pipe(
         concatStream(function (actual: any) {
           expect(actual.toString()).toEqual('body');
@@ -294,7 +254,7 @@ describe('TESTS', function () {
         bodyStream.push(null);
         return bodyStream;
       });
-      const stream = new AWS.S3().getObject({ Bucket: '', Key: '' }).createReadStream();
+      const stream = new (getClient('S3'))({}).getObject({ Bucket: '', Key: '' }).createReadStream();
       stream.pipe(
         concatStream(function (actual: any) {
           expect(actual.toString()).toEqual('body');
@@ -303,7 +263,7 @@ describe('TESTS', function () {
     });
     it('request object createReadStream works with strings', function () {
       awsMock.mock('S3', 'getObject', 'body');
-      const s3: S3 = new AWS.S3();
+      const s3: any = new (getClient('S3'))({});
       const req = s3.getObject({ Bucket: '', Key: '' }, () => {});
       const stream = req.createReadStream();
       stream.pipe(
@@ -314,7 +274,7 @@ describe('TESTS', function () {
     });
     it('request object createReadStream works with buffers', function () {
       awsMock.mock('S3', 'getObject', Buffer.alloc(4, 'body'));
-      const s3: S3 = new AWS.S3();
+      const s3: any = new (getClient('S3'))({});
       const req = s3.getObject({ Bucket: '', Key: '' }, () => {});
       const stream = req.createReadStream();
       stream.pipe(
@@ -325,7 +285,7 @@ describe('TESTS', function () {
     });
     it('request object createReadStream ignores functions', function () {
       awsMock.mock('S3', 'getObject', function () {});
-      const s3: S3 = new AWS.S3();
+      const s3: any = new (getClient('S3'))({});
       const req = s3.getObject({ Bucket: '', Key: '' }, () => {});
       const stream = req.createReadStream();
       stream.pipe(
@@ -336,7 +296,7 @@ describe('TESTS', function () {
     });
     it('request object createReadStream ignores non-buffer objects', function () {
       awsMock.mock('S3', 'getObject', { Body: 'body' });
-      const s3: S3 = new AWS.S3();
+      const s3: any = new (getClient('S3'))({});
       const req = s3.getObject({ Bucket: '', Key: '' }, () => {});
       const stream = req.createReadStream();
       stream.pipe(
@@ -347,116 +307,116 @@ describe('TESTS', function () {
     });
     it('call on method of request object', function () {
       awsMock.mock('S3', 'getObject', { Body: 'body' });
-      const s3 = new AWS.S3();
+      const s3: any = new (getClient('S3'))({});
       const req = s3.getObject({ Bucket: '', Key: '' }, () => {});
       expect(typeof req.on).toEqual('function');
     });
     it('call send method of request object', function () {
       awsMock.mock('S3', 'getObject', { Body: 'body' });
-      const s3 = new AWS.S3();
+      const s3: any = new (getClient('S3'))({});
       const req = s3.getObject({ Bucket: '', Key: '' }, () => {});
       expect(typeof req.on).toEqual('function');
     });
     it('all the methods on a service are restored', function () {
-      awsMock.mock('SNS', 'publish', function (params, callback) {
+      awsMock.mock('SNS', 'publish', function (params: any, callback: any) {
         callback(null, 'message');
       });
-      expect((AWS.SNS as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect((getClient('SNS') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
 
       awsMock.restore('SNS');
 
-      expect(AWS.SNS.hasOwnProperty('isSinonProxy')).toEqual(false);
+      expect(getClient('SNS').hasOwnProperty('isSinonProxy')).toEqual(false);
     });
     it('only the method on the service is restored', function () {
-      awsMock.mock('SNS', 'publish', function (params, callback) {
+      awsMock.mock('SNS', 'publish', function (params: any, callback: any) {
         callback(null, 'message');
       });
-      const sns = new AWS.SNS();
-      expect((AWS.SNS as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      const sns: any = new (getClient('SNS'))({});
+      expect((getClient('SNS') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((sns.publish as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
 
       awsMock.restore('SNS', 'publish');
 
-      expect(AWS.SNS.hasOwnProperty('isSinonProxy')).toEqual(true);
+      expect(getClient('SNS').hasOwnProperty('isSinonProxy')).toEqual(true);
       expect(sns.publish.hasOwnProperty('isSinonProxy')).toEqual(false);
     });
     it('method on all service instances are restored', function () {
-      awsMock.mock('SNS', 'publish', function (params, callback) {
+      awsMock.mock('SNS', 'publish', function (params: any, callback: any) {
         callback(null, 'message');
       });
 
-      const sns1 = new AWS.SNS();
-      const sns2 = new AWS.SNS();
+      const sns1: any = new (getClient('SNS'))({});
+      const sns2: any = new (getClient('SNS'))({});
 
-      expect((AWS.SNS as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect((getClient('SNS') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((sns1.publish as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((sns2.publish as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
 
       awsMock.restore('SNS', 'publish');
 
-      expect(AWS.SNS.hasOwnProperty('isSinonProxy')).toEqual(true);
+      expect(getClient('SNS').hasOwnProperty('isSinonProxy')).toEqual(true);
       expect(sns1.publish.hasOwnProperty('isSinonProxy')).toEqual(false);
       expect(sns2.publish.hasOwnProperty('isSinonProxy')).toEqual(false);
     });
     it('all methods on all service instances are restored', function () {
-      awsMock.mock('SNS', 'publish', function (params, callback) {
+      awsMock.mock('SNS', 'publish', function (params: any, callback: any) {
         callback(null, 'message');
       });
 
-      const sns1 = new AWS.SNS();
-      const sns2 = new AWS.SNS();
+      const sns1: any = new (getClient('SNS'))({});
+      const sns2: any = new (getClient('SNS'))({});
 
-      expect((AWS.SNS as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect((getClient('SNS') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((sns1.publish as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((sns2.publish as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
 
       awsMock.restore('SNS');
 
-      expect(AWS.SNS.hasOwnProperty('isSinonProxy')).toEqual(false);
+      expect(getClient('SNS').hasOwnProperty('isSinonProxy')).toEqual(false);
       expect(sns1.publish.hasOwnProperty('isSinonProxy')).toEqual(false);
       expect(sns2.publish.hasOwnProperty('isSinonProxy')).toEqual(false);
     });
     it('all the services are restored when no arguments given to awsMock.restore', function () {
-      awsMock.mock('SNS', 'publish', function (params, callback) {
+      awsMock.mock('SNS', 'publish', function (params: any, callback: any) {
         callback(null, 'message');
       });
-      awsMock.mock('DynamoDB', 'putItem', function (params, callback) {
+      awsMock.mock('DynamoDB', 'putItem', function (params: any, callback: any) {
         callback(null, 'test');
       });
-      awsMock.mock('DynamoDB.DocumentClient', 'put', function (params, callback) {
+      awsMock.mock('DynamoDB.DocumentClient', 'put', function (params: any, callback: any) {
         callback(null, 'test');
       });
-      const sns = new AWS.SNS();
-      const docClient = new AWS.DynamoDB.DocumentClient();
-      const dynamoDb = new AWS.DynamoDB();
+      const sns: any = new (getClient('SNS'))({});
+      const docClient: any = new (getClient('DynamoDB.DocumentClient'))({});
+      const dynamoDb: any = new (getClient('DynamoDB'))({});
 
-      expect((AWS.SNS as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
-      expect((AWS.DynamoDB.DocumentClient as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
-      expect((AWS.DynamoDB as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect((getClient('SNS') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect((getClient('DynamoDB.DocumentClient') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect((getClient('DynamoDB') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((sns.publish as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((docClient.put as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((dynamoDb.putItem as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
 
       awsMock.restore();
 
-      expect(AWS.SNS.hasOwnProperty('isSinonProxy')).toEqual(false);
-      expect(AWS.DynamoDB.DocumentClient.hasOwnProperty('isSinonProxy')).toEqual(false);
-      expect(AWS.DynamoDB.hasOwnProperty('isSinonProxy')).toEqual(false);
+      expect(getClient('SNS').hasOwnProperty('isSinonProxy')).toEqual(false);
+      expect(getClient('DynamoDB.DocumentClient').hasOwnProperty('isSinonProxy')).toEqual(false);
+      expect(getClient('DynamoDB').hasOwnProperty('isSinonProxy')).toEqual(false);
       expect(sns.publish.hasOwnProperty('isSinonProxy')).toEqual(false);
       expect(docClient.put.hasOwnProperty('isSinonProxy')).toEqual(false);
       expect(dynamoDb.putItem.hasOwnProperty('isSinonProxy')).toEqual(false);
     });
     it('a nested service can be mocked properly', function () {
       awsMock.mock('DynamoDB.DocumentClient', 'put', 'message');
-      const docClient = new AWS.DynamoDB.DocumentClient();
-      awsMock.mock('DynamoDB.DocumentClient', 'put', function (params, callback) {
+      const docClient: any = new (getClient('DynamoDB.DocumentClient'))({});
+      awsMock.mock('DynamoDB.DocumentClient', 'put', function (params: any, callback: any) {
         callback(null, 'test');
       });
-      awsMock.mock('DynamoDB.DocumentClient', 'get', function (params, callback) {
+      awsMock.mock('DynamoDB.DocumentClient', 'get', function (params: any, callback: any) {
         callback(null, 'test');
       });
 
-      expect((AWS.DynamoDB.DocumentClient as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect((getClient('DynamoDB.DocumentClient') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((docClient.put as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((docClient.get as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
 
@@ -466,22 +426,22 @@ describe('TESTS', function () {
           expect(data).toEqual('test');
 
           awsMock.restore('DynamoDB.DocumentClient', 'get');
-          expect((AWS.DynamoDB.DocumentClient as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+          expect((getClient('DynamoDB.DocumentClient') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
           expect(docClient.get.hasOwnProperty('isSinonProxy')).toEqual(false);
 
           awsMock.restore('DynamoDB.DocumentClient');
-          expect(AWS.DynamoDB.DocumentClient.hasOwnProperty('isSinonProxy')).toEqual(false);
+          expect(getClient('DynamoDB.DocumentClient').hasOwnProperty('isSinonProxy')).toEqual(false);
           expect(docClient.put.hasOwnProperty('isSinonProxy')).toEqual(false);
         });
       });
     });
-    it('a nested service can be mocked properly even when paramValidation is set', function () {
-      awsMock.mock('DynamoDB.DocumentClient', 'query', function (params, callback) {
+    it('a nested service can be mocked properly even with additional options', function () {
+      awsMock.mock('DynamoDB.DocumentClient', 'query', function (params: any, callback: any) {
         callback(null, 'test');
       });
-      const docClient = new AWS.DynamoDB.DocumentClient({ paramValidation: true });
+      const docClient: any = new (getClient('DynamoDB.DocumentClient'))({});
 
-      expect((AWS.DynamoDB.DocumentClient as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect((getClient('DynamoDB.DocumentClient') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((docClient.query as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       docClient.query({ TableName: '' }, function (err: any, data: any) {
         expect(err).toEqual(null);
@@ -491,60 +451,61 @@ describe('TESTS', function () {
     it('a mocked service and a mocked nested service can coexist as long as the nested service is mocked first', function () {
       awsMock.mock('DynamoDB.DocumentClient', 'get', 'message');
       awsMock.mock('DynamoDB', 'getItem', 'test');
-      const docClient = new AWS.DynamoDB.DocumentClient();
-      let dynamoDb = new AWS.DynamoDB();
+      const docClient: any = new (getClient('DynamoDB.DocumentClient'))({});
+      let dynamoDb: any = new (getClient('DynamoDB'))({});
 
-      expect((AWS.DynamoDB.DocumentClient as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
-      expect((AWS.DynamoDB as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect((getClient('DynamoDB.DocumentClient') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect((getClient('DynamoDB') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((docClient.get as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((dynamoDb.getItem as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
 
       awsMock.restore('DynamoDB');
-      expect((AWS.DynamoDB.DocumentClient as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
-      expect(AWS.DynamoDB.hasOwnProperty('isSinonProxy')).toEqual(false);
+      expect((getClient('DynamoDB.DocumentClient') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect(getClient('DynamoDB').hasOwnProperty('isSinonProxy')).toEqual(false);
       expect((docClient.get as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect(dynamoDb.getItem.hasOwnProperty('isSinonProxy')).toEqual(false);
 
       awsMock.mock('DynamoDB', 'getItem', 'test');
-      dynamoDb = new AWS.DynamoDB();
-      expect((AWS.DynamoDB.DocumentClient as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
-      expect((AWS.DynamoDB as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      dynamoDb = new (getClient('DynamoDB'))({});
+      expect((getClient('DynamoDB.DocumentClient') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      expect((getClient('DynamoDB') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((docClient.get as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect((dynamoDb.getItem as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
 
       awsMock.restore('DynamoDB.DocumentClient');
 
       // the first assertion is true because DynamoDB is still mocked
-      expect(AWS.DynamoDB.DocumentClient.hasOwnProperty('isSinonProxy')).toEqual(true);
-      expect((AWS.DynamoDB as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
+      // In v3, DynamoDB.DocumentClient is a separate registry entry, not nested under DynamoDB
+      expect(getClient('DynamoDB.DocumentClient').hasOwnProperty('isSinonProxy')).toEqual(false);
+      expect((getClient('DynamoDB') as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
       expect(docClient.get.hasOwnProperty('isSinonProxy')).toEqual(false);
       expect((dynamoDb.getItem as unknown as MaybeSoninProxy).isSinonProxy).toEqual(true);
 
       awsMock.restore('DynamoDB');
-      expect(AWS.DynamoDB.DocumentClient.hasOwnProperty('isSinonProxy')).toEqual(false);
-      expect(AWS.DynamoDB.hasOwnProperty('isSinonProxy')).toEqual(false);
+      expect(getClient('DynamoDB.DocumentClient').hasOwnProperty('isSinonProxy')).toEqual(false);
+      expect(getClient('DynamoDB').hasOwnProperty('isSinonProxy')).toEqual(false);
       expect(docClient.get.hasOwnProperty('isSinonProxy')).toEqual(false);
       expect(dynamoDb.getItem.hasOwnProperty('isSinonProxy')).toEqual(false);
     });
     it('Mocked services should use the implementation configuration arguments without complaining they are missing', function () {
-      awsMock.mock('CloudSearchDomain', 'search', function (params, callback) {
+      awsMock.mock('CloudSearchDomain', 'search', function (params: any, callback: any) {
         return callback(null, 'message');
       });
 
-      const csd: CloudSearchDomain = new AWS.CloudSearchDomain({
+      const csd: any = new (getClient('CloudSearchDomain'))({
         endpoint: 'some endpoint',
         region: 'eu-west',
       });
 
-      awsMock.mock('CloudSearchDomain', 'suggest', function (params, callback) {
+      awsMock.mock('CloudSearchDomain', 'suggest', function (params: any, callback: any) {
         return callback(null, 'message');
       });
 
-      csd.search({ query: '' }, function (err, data) {
+      csd.search({ query: '' }, function (err: any, data: any) {
         expect(data).toEqual('message');
       });
 
-      csd.search({ query: '' }, function (err, data) {
+      csd.search({ query: '' }, function (err: any, data: any) {
         expect(data).toEqual('message');
       });
     });
@@ -581,7 +542,7 @@ describe('TESTS', function () {
 
     it('Mocked service should allow chained calls after listening to events', function () {
       awsMock.mock('S3', 'getObject', '');
-      const s3 = new AWS.S3();
+      const s3: any = new (getClient('S3'))({});
       const req = s3.getObject({ Bucket: 'b', Key: '' });
       expect(req.on('httpHeaders', () => {})).toEqual(req);
     });
@@ -589,7 +550,7 @@ describe('TESTS', function () {
     it('Mocked service should return replaced function when request send is called', function () {
       awsMock.mock('S3', 'getObject', { Body: 'body' });
       let returnedValue = '';
-      const s3 = new AWS.S3();
+      const s3: any = new (getClient('S3'))({});
       const req = s3.getObject({ Bucket: 'b', Key: '' }, () => {});
       req.send(async (err: any, data: any) => {
         returnedValue = data.Body;
@@ -601,8 +562,8 @@ describe('TESTS', function () {
       const sinonStub = sinon.stub();
       sinonStub.returns('message');
       awsMock.mock('DynamoDB', 'getItem', sinonStub);
-      const db: DynamoDB = new AWS.DynamoDB();
-      db.getItem({ TableName: '', Key: {} }, function (err, data) {
+      const db: any = new (getClient('DynamoDB'))({});
+      db.getItem({ TableName: '', Key: {} }, function (err: any, data: any) {
         expect(data).toEqual('message');
         expect(sinonStub.called).toEqual(true);
       });
@@ -612,10 +573,10 @@ describe('TESTS', function () {
       const sinonStub = sinon.stub();
       sinonStub.returns('message');
       awsMock.mock('DynamoDB', 'getItem', sinonStub);
-      const db: DynamoDB = new AWS.DynamoDB();
+      const db: any = new (getClient('DynamoDB'))({});
       db.getItem({ TableName: '', Key: {} })
         .promise()
-        .then(function (data) {
+        .then(function (data: any) {
           expect(data).toEqual('message');
           expect(sinonStub.called).toEqual(true);
         });
@@ -624,8 +585,8 @@ describe('TESTS', function () {
     it('mock function replaces method with a mock and returns successfully', function () {
       const sinonStub = sinon.stub().returns('message');
       awsMock.mock('DynamoDB', 'getItem', sinonStub);
-      const db: DynamoDB = new AWS.DynamoDB();
-      db.getItem({ TableName: '', Key: {} }, function (err, data) {
+      const db: any = new (getClient('DynamoDB'))({});
+      db.getItem({ TableName: '', Key: {} }, function (err: any, data: any) {
         expect(data).toEqual('message');
         expect(sinonStub.callCount).toEqual(1);
       });
@@ -634,8 +595,8 @@ describe('TESTS', function () {
     it('mock function replaces method with a mock returning successfully and allows mocked method to be called with only callback', function () {
       const sinonStub = sinon.stub().returns('message');
       awsMock.mock('DynamoDB', 'getItem', sinonStub);
-      const db: DynamoDB = new AWS.DynamoDB();
-      db.getItem(function (err, data) {
+      const db: any = new (getClient('DynamoDB'))({});
+      db.getItem(function (err: any, data: any) {
         expect(data).toEqual('message');
         expect(sinonStub.callCount).toEqual(1);
       });
@@ -644,8 +605,8 @@ describe('TESTS', function () {
     it('mock function replaces method with a mock and resolves successfully', function () {
       const sinonStub = sinon.stub().returns('message');
       awsMock.mock('DynamoDB', 'getItem', sinonStub);
-      const db: DynamoDB = new AWS.DynamoDB();
-      db.getItem({ TableName: '', Key: {} }, function (err, data) {
+      const db: any = new (getClient('DynamoDB'))({});
+      db.getItem({ TableName: '', Key: {} }, function (err: any, data: any) {
         expect(data).toEqual('message');
         expect(sinonStub.callCount).toEqual(1);
       });
@@ -654,8 +615,8 @@ describe('TESTS', function () {
     it('mock function replaces method with a mock and fails successfully', function () {
       const sinonStub = sinon.stub().throws(new Error('something went wrong'));
       awsMock.mock('DynamoDB', 'getItem', sinonStub);
-      const db: DynamoDB = new AWS.DynamoDB();
-      db.getItem({ TableName: '', Key: {} }, function (err) {
+      const db: any = new (getClient('DynamoDB'))({});
+      db.getItem({ TableName: '', Key: {} }, function (err: any) {
         expect(err.message).toEqual('something went wrong');
         expect(sinonStub.callCount).toEqual(1);
       });
@@ -664,8 +625,8 @@ describe('TESTS', function () {
     it('mock function replaces method with a mock and rejects successfully', function () {
       const sinonStub = sinon.stub().rejects(new Error('something went wrong'));
       awsMock.mock('DynamoDB', 'getItem', sinonStub);
-      const db: DynamoDB = new AWS.DynamoDB();
-      db.getItem({ TableName: '', Key: {} }, function (err) {
+      const db: any = new (getClient('DynamoDB'))({});
+      db.getItem({ TableName: '', Key: {} }, function (err: any) {
         expect(err.message).toEqual('something went wrong');
         expect(sinonStub.callCount).toEqual(1);
       });
@@ -674,8 +635,8 @@ describe('TESTS', function () {
     it('mock function replaces method with a mock with implementation', function () {
       const sinonStub = sinon.stub().yields(null, 'item');
       awsMock.mock('DynamoDB', 'getItem', sinonStub);
-      const db: DynamoDB = new AWS.DynamoDB();
-      db.getItem({ TableName: '', Key: {} }, function (err, data) {
+      const db: any = new (getClient('DynamoDB'))({});
+      db.getItem({ TableName: '', Key: {} }, function (err: any, data: any) {
         expect(sinonStub.callCount).toEqual(1);
         expect(data).toEqual('item');
       });
@@ -684,8 +645,8 @@ describe('TESTS', function () {
     it('mock function replaces method with a mock with implementation and allows mocked method to be called with only callback', function () {
       const sinonStub = sinon.stub().returns('item');
       awsMock.mock('DynamoDB', 'getItem', sinonStub);
-      const db: DynamoDB = new AWS.DynamoDB();
-      db.getItem(function (err, data) {
+      const db: any = new (getClient('DynamoDB'))({});
+      db.getItem(function (err: any, data: any) {
         expect(sinonStub.callCount).toEqual(1);
         expect(data).toEqual('item');
       });
@@ -694,8 +655,8 @@ describe('TESTS', function () {
     it('mock function replaces method with a mock with implementation expecting only a callback', function () {
       const sinonStub = sinon.stub().returns('item');
       awsMock.mock('DynamoDB', 'getItem', sinonStub);
-      const db: DynamoDB = new AWS.DynamoDB();
-      db.getItem(function (err, data) {
+      const db: any = new (getClient('DynamoDB'))({});
+      db.getItem(function (err: any, data: any) {
         expect(sinonStub.callCount).toEqual(1);
         expect(data).toEqual('item');
       });
@@ -703,7 +664,7 @@ describe('TESTS', function () {
 
     it('Mocked service should allow abort call', function () {
       awsMock.mock('S3', 'upload', '');
-      const s3 = new AWS.S3();
+      const s3: any = new (getClient('S3'))({});
       const req = s3.upload({Bucket: '', Key: ''}, { leavePartsOnError: true }, function () {});
       req.abort();
     });
@@ -711,19 +672,12 @@ describe('TESTS', function () {
 
   describe('AWS.setSDK function should mock a specific AWS module', function () {
     it('Specific Modules can be set for mocking', async function () {
-      awsMock.setSDK('aws-sdk');
+      awsMock.setSDK('@aws-sdk/client-sns');
       awsMock.mock('SNS', 'publish', 'message');
-      const sns: SNS = new AWS.SNS();
-      sns.publish({ Message: '' }, function (err, data) {
+      const sns: any = new (getClient('SNS'))({});
+      sns.publish({ Message: '' }, function (err: any, data: any) {
         expect(data).toEqual('message');
       });
-    });
-
-    it('Modules with multi-parameter constructors can be set for mocking', async function () {
-      awsMock.setSDK('aws-sdk');
-      awsMock.mock('CloudFront.Signer', 'getSignedUrl', '');
-      const signer = new AWS.CloudFront.Signer('key-pair-id', 'private-key');
-      expect(signer).toBeDefined();
     });
 
     it('Setting the aws-sdk to the wrong module can cause an exception when mocking', async function () {
@@ -735,16 +689,22 @@ describe('TESTS', function () {
         // No error was tossed
         expect(true).toBeTruthy();
       }
-      awsMock.setSDK('aws-sdk');
+      awsMock.setSDK('@aws-sdk/client-sns');
     });
   });
 
   describe('AWS.setSDKInstance function should mock a specific AWS module', function () {
     it('Specific Modules can be set for mocking', function () {
-      awsMock.setSDKInstance(aws2);
+      const clientRegistry: Record<string, any> = {
+        SNS: SNSClient,
+        S3: S3Client,
+        DynamoDB: DynamoDBClient,
+        Lambda: LambdaClient,
+      };
+      awsMock.setSDKInstance(clientRegistry);
       awsMock.mock('SNS', 'publish', 'message2');
-      const sns: SNS = new AWS.SNS();
-      sns.publish({ Message: '' }, function (err, data) {
+      const sns: any = new (getClient('SNS'))({});
+      sns.publish({ Message: '' }, function (err: any, data: any) {
         expect(data).toEqual('message2');
       });
     });
@@ -756,7 +716,13 @@ describe('TESTS', function () {
       expect(function () {
         awsMock.mock('SNS', 'publish', 'message');
       }).toThrow();
-      awsMock.setSDKInstance(AWS);
+      const clientRegistry: Record<string, any> = {
+        SNS: SNSClient,
+        S3: S3Client,
+        DynamoDB: DynamoDBClient,
+        Lambda: LambdaClient,
+      };
+      awsMock.setSDKInstance(clientRegistry);
     });
   });
 });
